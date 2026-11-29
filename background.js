@@ -6,27 +6,44 @@
 
 "use strict";
 
+// Mode direct (Alt + clic) : Téléchargements/<DOSSIER>/<site>/<fichier>.
+// Pour changer le nom du dossier, modifier cette ligne.
+const DOSSIER = "Images";
+
 // Adresses blob: temporaires à libérer une fois le téléchargement terminé.
 const pending = new Map();
 
 browser.runtime.onMessage.addListener((msg, sender) => {
-  // Fenêtre de navigation privée : le téléchargement n'apparaît pas dans l'historique.
-  const incognito = Boolean(sender.tab && sender.tab.incognito);
+  if (!msg) return;
+  const direct = msg.mode === "direct";
+
+  const options = {
+    // Fenêtre de navigation privée : le téléchargement n'apparaît pas dans l'historique.
+    incognito: Boolean(sender.tab && sender.tab.incognito),
+    saveAs: !direct,
+  };
+
+  if (direct) {
+    // Même nom = même image : on remplace au lieu de créer « image(1).jpg ».
+    options.conflictAction = "overwrite";
+  }
 
   // Image transmise sous forme de contenu (data: ou blob: de la page).
-  if (msg && msg.blob instanceof Blob) {
+  if (msg.blob instanceof Blob) {
     const objUrl = URL.createObjectURL(msg.blob);
+    options.url = objUrl;
+    options.filename = direct ? directPath(msg.pageHost, msg.filename) : msg.filename;
     return browser.downloads
-      .download({ url: objUrl, filename: msg.filename, saveAs: true, incognito })
+      .download(options)
       .then((id) => { pending.set(id, objUrl); })
       .catch((err) => { URL.revokeObjectURL(objUrl); logUnlessCancelled(err); });
   }
 
   // Image transmise par son adresse : seuls ces protocoles sont acceptés.
-  if (msg && typeof msg.url === "string" && /^(https?|ftp):/i.test(msg.url)) {
-    return browser.downloads
-      .download({ url: msg.url, saveAs: true, incognito })
-      .catch(logUnlessCancelled);
+  if (typeof msg.url === "string" && /^(https?|ftp):/i.test(msg.url)) {
+    options.url = msg.url;
+    if (direct) options.filename = directPath(msg.pageHost, nameFromUrl(msg.url));
+    return browser.downloads.download(options).catch(logUnlessCancelled);
   }
 });
 
@@ -36,6 +53,31 @@ browser.downloads.onChanged.addListener((delta) => {
     pending.delete(delta.id);
   }
 });
+
+/* ---------- Chemins du mode direct ---------- */
+
+function directPath(pageHost, name) {
+  const site = clean(String(pageHost || "").replace(/^www\./, "")) || "fichiers-locaux";
+  return `${DOSSIER}/${site}/${clean(name) || "image.jpg"}`;
+}
+
+function nameFromUrl(url) {
+  const u = new URL(url);
+  let name = "";
+  try { name = decodeURIComponent(u.pathname.split("/").pop()); } catch { name = u.pathname.split("/").pop(); }
+  if (!name) name = "image";
+  if (!/\.[a-z0-9]{2,5}$/i.test(name)) {
+    // Certains sites (X/Twitter…) donnent le format dans l'adresse : ?format=png
+    const fmt = (u.searchParams.get("format") || "").toLowerCase();
+    name += "." + (/^[a-z0-9]{2,5}$/.test(fmt) ? fmt : "jpg");
+  }
+  return name;
+}
+
+function clean(s) {
+  // Caractères interdits dans un nom de fichier, points et espaces en bord de nom.
+  return String(s).replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 150);
+}
 
 function logUnlessCancelled(err) {
   // Fermer la boîte « Enregistrer sous » rejette la promesse : ce n'est pas une erreur.

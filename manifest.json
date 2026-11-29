@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
   "name": "CtrlClickSave Plus",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "Vincent, d'après CtrlClickSave de Quaraxkad",
-  "description": "Ctrl + clic gauche sur une image pour ouvrir la boîte « Enregistrer sous », comme dans Opera Presto.",
+  "description": "Ctrl + clic sur une image : « Enregistrer sous », comme dans Opera Presto. Alt + clic : enregistrement direct dans Téléchargements/Images/<site>.",
   "permissions": [
     "downloads"
   ],

@@ -3,7 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  *
  * Dérivé de CtrlClickSave (Quaraxkad), MPL 2.0.
- * Ctrl + clic gauche sur une image : ouvre « Enregistrer sous ». */
+ * Ctrl + clic gauche sur une image : ouvre « Enregistrer sous ».
+ * Alt + clic gauche sur une image : enregistre directement, sans boîte de dialogue. */
 
 "use strict";
 
@@ -13,8 +14,9 @@ const LAZY_ATTRS = ["data-src", "data-original", "data-lazy-src", "data-url", "d
 document.addEventListener("click", onClick, true);
 
 function onClick(e) {
-  // Uniquement Ctrl + clic gauche, sans autre touche de modification.
-  if (e.button !== 0 || !e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+  // Clic gauche avec Ctrl seul (boîte de dialogue) ou Alt seul (enregistrement direct).
+  if (e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey === e.altKey) return;
+  const mode = e.ctrlKey ? "dialog" : "direct";
 
   const url = findImageUrl(e);
   if (!url) return; // pas d'image : Ctrl + clic garde son comportement normal
@@ -24,7 +26,7 @@ function onClick(e) {
   e.stopPropagation();
   e.stopImmediatePropagation();
 
-  send(url);
+  send(url, mode);
 }
 
 /* ---------- Recherche de l'image ---------- */
@@ -102,19 +104,35 @@ function absolute(url) {
 
 /* ---------- Envoi au script d'arrière-plan ---------- */
 
-async function send(url) {
+async function send(url, mode) {
+  // Site de la page (et non du serveur d'images) : sert au sous-dossier par site.
+  const pageHost = location.hostname;
+
   // Les images data: et blob: n'existent que dans la page : on les lit ici
   // et on transmet directement le contenu, que l'arrière-plan ne pourrait pas lire.
   if (url.startsWith("data:") || url.startsWith("blob:")) {
     try {
       const blob = await (await fetch(url)).blob();
       const ext = (blob.type.split("/")[1] || "png").split("+")[0].replace("jpeg", "jpg");
-      browser.runtime.sendMessage({ blob, filename: "image." + ext });
-      return;
+      // Nom tiré du contenu : la même image donne toujours le même nom (pas de doublon).
+      const filename = "image-" + (await shortHash(blob)) + "." + ext;
+      browser.runtime.sendMessage({ blob, filename, mode, pageHost });
     } catch (err) {
       console.warn("CtrlClickSave Plus : lecture de l'image impossible", err);
-      return;
     }
+    return;
   }
-  browser.runtime.sendMessage({ url });
+  browser.runtime.sendMessage({ url, mode, pageHost });
+}
+
+async function shortHash(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  // crypto.subtle n'existe que sur les pages https : sinon, empreinte FNV-1a simple.
+  if (globalThis.crypto && crypto.subtle) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+    return Array.from(digest.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  let h = 0x811c9dc5;
+  for (const b of bytes) h = Math.imul(h ^ b, 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0") + bytes.length.toString(16);
 }

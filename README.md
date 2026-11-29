@@ -2,6 +2,11 @@
 
 Extension Firefox : **Ctrl + clic gauche sur une image** ouvre la boîte « Enregistrer sous », comme dans l'ancien navigateur Opera (Presto).
 
+| Raccourci | Effet |
+|---|---|
+| **Ctrl + clic** sur une image | Ouvre « Enregistrer sous » (comme Opera) |
+| **Alt + clic** sur une image | Enregistre directement dans `Téléchargements/Images/<site>/` |
+
 Version améliorée de [CtrlClickSave](https://addons.mozilla.org/firefox/addon/ctrlclicksave/) de Quaraxkad (MPL 2.0).
 
 ## Améliorations par rapport à l'original
@@ -15,6 +20,14 @@ Version améliorée de [CtrlClickSave](https://addons.mozilla.org/firefox/addon/
 - **Navigation privée** : le téléchargement n'apparaît pas dans l'historique.
 - **Sécurité** : le script d'arrière-plan n'accepte que les adresses `http`, `https` et `ftp`.
 - Un Ctrl + clic hors image garde son comportement normal.
+
+## Mode direct (Alt + clic)
+
+- Chaque site a son sous-dossier, d'après la page visitée et non le serveur d'images : une photo Instagram va dans `Images/instagram.com/`, même si elle vient de `cdninstagram.com`.
+- **Pas de doublons** : si un fichier du même nom existe déjà, il est remplacé au lieu de créer `image(1).jpg`. Sur la plupart des sites, le nom identifie l'image, donc même nom = même image. Les images `data:`/`blob:` reçoivent un nom calculé sur leur contenu (`image-<empreinte>.png`), pour la même raison.
+- Limite connue : deux images *différentes* portant le même nom générique sur un même site (`photo.jpg`) se remplaceraient l'une l'autre.
+- Le dossier se change dans la constante `DOSSIER` en tête de `background.js`. Firefox interdit d'enregistrer hors du dossier de téléchargement.
+- Si Alt + clic ne fait rien, vérifiez que votre gestionnaire de fenêtres n'utilise pas Alt + clic pour déplacer les fenêtres.
 
 ## Vie privée
 
